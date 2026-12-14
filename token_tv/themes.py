@@ -879,6 +879,221 @@ def render_meter(snapshot):
     return cv.finish()
 
 
+SYS_BLACK, SYS_WHITE = (0, 0, 0), (255, 255, 255)
+SYS_APPLE = ('......##...', '.....##....', '.....#.....', '.###.#.###.', '##########.', '#########..',
+             '########...', '########...', '#########..', '##########.', '.#########.', '..###.###..')
+
+
+def sys_pattern(level, x, y):
+    """1-bit fill patterns, lighter to darker: 25%, 50%, 75%, solid (the usage level shows as density)."""
+    if level == 0:
+        return x % 2 == 0 and y % 2 == 0
+    if level == 1:
+        return (x + y) % 2 == 0
+    if level == 2:
+        return not (x % 2 == 0 and y % 2 == 1)
+    return True
+
+
+def sys_fill(draw, box, level):
+    x0, y0, x1, y1 = box
+    draw.point([(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1) if sys_pattern(level, x, y)], fill=SYS_BLACK)
+
+
+def sys_gauge(draw, box, used, old):
+    """Ten 10% cells, each a black outline; filled with the level's pattern, hatched when old, dotted when unknown."""
+    x0, y0, x1, y1 = box
+    gap = 2
+    cell = (x1 - x0 + 1 - 9 * gap) / 10
+    level = None if used is None else 0 if used < 50 else 1 if used < 80 else 2 if used < 90 else 3
+    for i in range(10):
+        a, b = round(x0 + i * (cell + gap)), round(x0 + i * (cell + gap) + cell) - 1
+        if used is None:
+            draw.point([(x, y) for x in range(a, b + 1) for y in (y0, y1) if x % 2 == 0] +
+                       [(x, y) for x in (a, b) for y in range(y0, y1 + 1) if y % 2 == 0], fill=SYS_BLACK)
+            continue
+        draw.rectangle((a, y0, b, y1), outline=SYS_BLACK, fill=SYS_WHITE)
+        part = max(0.0, min(1.0, used / 10 - i))
+        if part > 0:
+            end = a + 1 + round((b - a - 2) * part) - 1
+            if end >= a + 1:
+                sys_fill(draw, (a + 1, y0 + 1, end, y1 - 1), level)
+                if old:  # an old reading: white diagonal gaps through the fill
+                    draw.point([(x, y) for x in range(a + 1, end + 1) for y in range(y0 + 1, y1) if (x + y) % 4 == 0],
+                               fill=SYS_WHITE)
+
+
+def sys_arrow(draw, box, direction):
+    """A scroll arrow box: a small outlined triangle pointing up, down, left or right."""
+    x0, y0, x1, y1 = box
+    draw.rectangle(box, outline=SYS_BLACK, fill=SYS_WHITE)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    points = {'up': [(cx, cy - 3), (cx + 3, cy + 2), (cx - 3, cy + 2)],
+              'down': [(cx, cy + 3), (cx + 3, cy - 2), (cx - 3, cy - 2)],
+              'left': [(cx - 3, cy), (cx + 2, cy - 3), (cx + 2, cy + 3)],
+              'right': [(cx + 3, cy), (cx - 2, cy - 3), (cx - 2, cy + 3)]}[direction]
+    draw.polygon(points, outline=SYS_BLACK)
+
+
+def sys_window(draw, box, title, info=None, hscroll=False):
+    """A window: drop shadow, black frame, a striped title bar with a close box and the title on a white plate,
+    an optional info bar (three fields, like a disk window's item count and space), a vertical scroll bar and,
+    with `hscroll`, a horizontal one with the size box. Returns the content box."""
+    from token_tv.display import pixel_text
+    x0, y0, x1, y1 = box
+    draw.rectangle((x0 + 2, y0 + 2, x1 + 2, y1 + 2), fill=SYS_BLACK)
+    draw.rectangle(box, fill=SYS_WHITE, outline=SYS_BLACK)
+    bar = y0 + 18
+    for y in range(y0 + 4, bar - 2, 2):
+        draw.line((x0 + 3, y, x1 - 3, y), fill=SYS_BLACK)
+    draw.line((x0, bar, x1, bar), fill=SYS_BLACK)
+    draw.rectangle((x0 + 8, y0 + 4, x0 + 20, y0 + 14), fill=SYS_WHITE)
+    draw.rectangle((x0 + 10, y0 + 5, x0 + 18, y0 + 13), outline=SYS_BLACK, fill=SYS_WHITE)
+    width = len(title) * 12 - 2
+    cx = (x0 + x1) // 2
+    draw.rectangle((cx - width // 2 - 6, y0 + 3, cx + width // 2 + 6, bar - 2), fill=SYS_WHITE)
+    pixel_text(draw, (cx, y0 + 3), title, scale=2, color=SYS_BLACK, align='center')
+    top = bar + 1
+    if info:
+        left, middle, right = info
+        pixel_text(draw, (x0 + 6, top + 3), left, color=SYS_BLACK)
+        pixel_text(draw, (cx, top + 3), middle, color=SYS_BLACK, align='center')
+        pixel_text(draw, (x1 - 6, top + 3), right, color=SYS_BLACK, align='right')
+        draw.line((x0, top + 12, x1, top + 12), fill=SYS_BLACK)
+        draw.line((x0, top + 14, x1, top + 14), fill=SYS_BLACK)
+        top += 15
+    sb = 11
+    low = y1 - sb if hscroll else y1
+    draw.rectangle((x1 - sb, top - 1, x1, low), outline=SYS_BLACK, fill=SYS_WHITE)
+    sys_arrow(draw, (x1 - sb, top - 1, x1, top - 1 + sb), 'up')
+    sys_arrow(draw, (x1 - sb, low - sb, x1, low), 'down')
+    if hscroll:
+        draw.rectangle((x0, y1 - sb, x1 - sb, y1), outline=SYS_BLACK, fill=SYS_WHITE)
+        sys_arrow(draw, (x0, y1 - sb, x0 + sb, y1), 'left')
+        sys_arrow(draw, (x1 - 2 * sb, y1 - sb, x1 - sb, y1), 'right')
+        draw.rectangle((x1 - sb, y1 - sb, x1, y1), outline=SYS_BLACK, fill=SYS_WHITE)  # the size box
+        draw.rectangle((x1 - sb + 2, y1 - sb + 2, x1 - 4, y1 - 4), outline=SYS_BLACK)
+        draw.rectangle((x1 - sb + 4, y1 - sb + 4, x1 - 2, y1 - 2), outline=SYS_BLACK, fill=SYS_WHITE)
+    return x0 + 6, top + 3, x1 - sb - 5, low - 4
+
+
+def sys_bot(image, provider, box, ink=SYS_BLACK, detail=SYS_WHITE):
+    x, y, w, h = box
+    sprite = bot_sprite(provider, w, h, ink, detail)
+    image.paste(sprite, (x + (w - sprite.width) // 2, y + (h - sprite.height) // 2), sprite)
+
+
+def sys_icon_label(draw, cx, y, text, selected=False):
+    """A desktop icon's name on its own plate: white, or black with white letters when selected."""
+    from token_tv.display import pixel_text
+    width = len(text) * 6 - 1
+    draw.rectangle((cx - width // 2 - 2, y - 1, cx + width // 2 + 2, y + 8), fill=SYS_BLACK if selected else SYS_WHITE)
+    pixel_text(draw, (cx, y), text, color=SYS_WHITE if selected else SYS_BLACK, align='center')
+
+
+def sys_desktop(image, draw, provider):
+    """The right edge of the desk: the service's bot as a selected volume, a floppy disk and the trash."""
+    from token_tv.display import SHORT_NAME
+    cx = 213
+    draw.rectangle((197, 23, 229, 49), fill=SYS_WHITE)
+    sys_bot(image, provider, (199, 25, 28, 22))
+    sys_icon_label(draw, cx, 53, SHORT_NAME.get(provider, provider.upper())[:6], selected=True)
+    x, y = 202, 104  # a 3.5-inch disk: cut corner, shutter with its window, label
+    draw.polygon([(x, y), (x + 19, y), (x + 22, y + 3), (x + 22, y + 22), (x, y + 22)], fill=SYS_WHITE, outline=SYS_BLACK)
+    draw.rectangle((x + 5, y, x + 16, y + 8), outline=SYS_BLACK, fill=SYS_WHITE)
+    draw.rectangle((x + 12, y + 2, x + 14, y + 6), fill=SYS_BLACK)
+    draw.rectangle((x + 4, y + 12, x + 18, y + 22), outline=SYS_BLACK, fill=SYS_WHITE)
+    sys_icon_label(draw, cx, y + 26, 'DISK')
+    x, y = 204, 182  # the trash: handle, lid, a ribbed can
+    draw.rectangle((x + 6, y, x + 11, y + 2), outline=SYS_BLACK, fill=SYS_WHITE)
+    draw.rectangle((x, y + 2, x + 17, y + 5), outline=SYS_BLACK, fill=SYS_WHITE)
+    draw.rectangle((x + 1, y + 5, x + 16, y + 26), outline=SYS_BLACK, fill=SYS_WHITE)
+    for rib in (x + 5, x + 8, x + 11):
+        draw.line((rib, y + 8, rib, y + 23), fill=SYS_BLACK)
+    sys_icon_label(draw, cx, y + 30, 'TRASH')
+
+
+def sys_info(row, wins):
+    """The info bar's three fields, like a disk window's 'items · in disk · available'."""
+    if not wins:
+        return reading(row, None)[1], '', '0 WINDOWS'
+    fields = []
+    for value in wins:
+        used, period, old, reset = reading(row, value)
+        fields.append(f"{period} {number_text(used)}{'%' if used is not None else ''}{' OLD' if old else ''}")
+    if len(wins) == 1:
+        reset = reading(row, wins[0])[3]
+        fields.append('RESET ' + reset.replace(' ', '') if reset != '--' else '')
+    total = len(row['windows'])
+    return fields[0], fields[1], f"{total} WINDOW{'S' if total != 1 else ''}"
+
+
+def render_system2(snapshot):
+    """A 1-bit desktop: a dithered grey desk, a menu bar, and a window per account with a striped title bar."""
+    from token_tv.display import fit_pixel, pixel_text
+    image = Image.new('RGB', (SIZE, SIZE), SYS_WHITE)
+    draw = ImageDraw.Draw(image)
+    sys_fill(draw, (0, 0, SIZE - 1, SIZE - 1), 1)
+    draw.rectangle((0, 0, SIZE - 1, 13), fill=SYS_WHITE)
+    draw.line((0, 14, SIZE, 14), fill=SYS_BLACK)
+    for yy, line in enumerate(SYS_APPLE):  # the classic bitten apple, in pixels, where a menu bar's first menu sits
+        draw.point([(10 + xx, 1 + yy) for xx, bit in enumerate(line) if bit == '#'], fill=SYS_BLACK)
+    pixel_text(draw, (30, 4), 'FILE   EDIT   VIEW   SPECIAL', color=SYS_BLACK)
+    rows = overview_rows(snapshot)
+    for sl, row in zip(slots(len(rows), top=20, pitch=74, height=70), rows):
+        y, h, count = sl.y, sl.h, sl.count
+        wins = shown_windows(row, count)
+        if count == 1:  # one account: a big window, and the desk's icons beside it
+            sys_desktop(image, draw, row['provider'])
+            box = (5, 20, 184, 235)
+        else:
+            box = (5, y, 232, y + h - 3)
+        title = fit_pixel(account_label(row), 2, box[2] - box[0] - 60)
+        cx0, cy0, cx1, cy1 = sys_window(draw, box, title, info=sys_info(row, wins) if count <= 2 else None,
+                                         hscroll=count <= 2)
+        icon = round(26 * sl.icon) if count in (2, 3) else 0
+        if icon:
+            sys_bot(image, row['provider'], (cx0, cy0 + 2, icon, round(icon * .85)))
+        x0 = cx0 + icon + 8 if icon else cx0
+        if len(wins) == 2:  # room for both windows: 5H above WEEK
+            line = (cy1 - cy0) / 2
+            big = count == 1
+            scale, small, gh = (3, 2, 8) if big else (2, 1, 5)
+            block = 7 * scale + 4 + gh
+            for i, value in enumerate(wins):
+                used, period, old, reset = reading(row, value)
+                ly = round(cy0 + i * line + (line - block) / 2)
+                label = period + (' OLD' if old else '')
+                pixel_text(draw, (x0, ly + 7 * (scale - small)), label, scale=small, color=SYS_BLACK)
+                nx = x0 + (len(label) * 6 + 2) * small + 4
+                pixel_text(draw, (nx, ly), number_text(used) + ('%' if used is not None else ''), scale=scale, color=SYS_BLACK)
+                pixel_text(draw, (cx1, ly + 7 * (scale - small)), reset.replace(' ', ''), scale=small, color=SYS_BLACK,
+                           align='right')
+                gy = ly + 7 * scale + 4
+                sys_gauge(draw, (x0, gy, cx1, gy + gh), used, old)
+            continue
+        used, period, old, reset = reading(row, wins[0] if wins else None)
+        number = number_text(used) + ('%' if used is not None else '')
+        if count == 1:  # one window, room to spare: the number, the gauge, then when it resets
+            pixel_text(draw, (cx0, cy0 + 8), number, scale=5, color=SYS_BLACK)
+            pixel_text(draw, (cx1, cy0 + 8), period + (' OLD' if old else ''), scale=2, color=SYS_BLACK, align='right')
+            gy = cy0 + 8 + 35 + 14
+            sys_gauge(draw, (cx0, gy, cx1, gy + 12), used, old)
+            if used is not None and reset != '--':
+                pixel_text(draw, (cx0, gy + 28), 'RESETS IN', scale=2, color=SYS_BLACK)
+                pixel_text(draw, (cx0, gy + 48), reset.replace(' ', ''), scale=3, color=SYS_BLACK)
+            continue
+        scale, small = (3, 2) if count < 4 else (2, 1)
+        pixel_text(draw, (x0, cy0 + 2), number, scale=scale, color=SYS_BLACK)
+        side = period + (' OLD' if old else '') + (' ' + reset.replace(' ', '') if used is not None and reset != '--' else '')
+        if x0 + (len(number) * 6 - 1) * scale + 8 > cx1 - (len(side) * 6 - 1) * small:
+            small = 1  # a long side note steps down a size rather than run into the number
+        pixel_text(draw, (cx1, cy0 + 2 + 7 * (scale - small)), side, scale=small, color=SYS_BLACK, align='right')
+        gh = 7 if count < 4 else 5
+        sys_gauge(draw, (cx0, cy1 - gh, cx1, cy1), used, old)
+    return image
+
+
 def render_survival(snapshot):
     """The Survival face (token_tv/survival.py: hearts, hunger and today's use, a row per account), imported as it is
     first drawn, since it draws Arcade's pets."""
@@ -887,4 +1102,4 @@ def render_survival(snapshot):
 
 
 RENDERERS = {'digital': render_digital, 'neon': render_neon, 'retro': render_retro, 'hud': render_hud, 'gameboy': render_gameboy,
-             'retro-dual': render_retro_dual, 'survival': render_survival, 'meter': render_meter}
+             'retro-dual': render_retro_dual, 'survival': render_survival, 'meter': render_meter, 'system2': render_system2}
