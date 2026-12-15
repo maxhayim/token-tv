@@ -1433,8 +1433,8 @@ def sys_paint_hello(image, draw, back=None):
     if back is not None:  # and under it, small, who is back
         from token_tv.display import SHORT_NAME
         name = SHORT_NAME.get(back['provider'], back['provider'].upper())
-        draw.fontmode = '1'  # crisp, one bit
-        draw.text((mid, cy0 + 26 + len(SYS_HELLO) + 12), 'YOU CAN USE ' + name + ' AGAIN', font=face('vt323.woff2', 12),
+        draw.fontmode = '1'  # crisp, one bit: a bold pixel face reads best this small
+        draw.text((mid, cy0 + 26 + len(SYS_HELLO) + 12), 'YOU CAN USE ' + name + ' AGAIN', font=face('press-start-2p.ttf', 6),
                   fill=SYS_BLACK, anchor='mt')
     # The pattern palette along the bottom: the pattern in use, then two rows of the rest.
     py = 207
