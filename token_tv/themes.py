@@ -999,19 +999,10 @@ def sys_desktop(image, draw, provider):
     draw.rectangle((197, 23, 229, 49), fill=SYS_WHITE)
     sys_bot(image, provider, (199, 25, 28, 22))
     sys_icon_label(draw, cx, 53, SHORT_NAME.get(provider, provider.upper())[:6], selected=True)
-    x, y = 202, 104  # a 3.5-inch disk: cut corner, shutter with its window, label
-    draw.polygon([(x, y), (x + 19, y), (x + 22, y + 3), (x + 22, y + 22), (x, y + 22)], fill=SYS_WHITE, outline=SYS_BLACK)
-    draw.rectangle((x + 5, y, x + 16, y + 8), outline=SYS_BLACK, fill=SYS_WHITE)
-    draw.rectangle((x + 12, y + 2, x + 14, y + 6), fill=SYS_BLACK)
-    draw.rectangle((x + 4, y + 12, x + 18, y + 22), outline=SYS_BLACK, fill=SYS_WHITE)
-    sys_icon_label(draw, cx, y + 26, 'DISK')
-    x, y = 204, 182  # the trash: handle, lid, a ribbed can
-    draw.rectangle((x + 6, y, x + 11, y + 2), outline=SYS_BLACK, fill=SYS_WHITE)
-    draw.rectangle((x, y + 2, x + 17, y + 5), outline=SYS_BLACK, fill=SYS_WHITE)
-    draw.rectangle((x + 1, y + 5, x + 16, y + 26), outline=SYS_BLACK, fill=SYS_WHITE)
-    for rib in (x + 5, x + 8, x + 11):
-        draw.line((rib, y + 8, rib, y + 23), fill=SYS_BLACK)
-    sys_icon_label(draw, cx, y + 30, 'TRASH')
+    sys_icon(draw, 197, 90, SYS_FLOPPY)
+    sys_icon_label(draw, cx, 126, 'DISK')
+    sys_icon(draw, 201, 170, SYS_TRASH)
+    sys_icon_label(draw, cx, 206, 'TRASH')
 
 
 def sys_info(row, wins):
@@ -1143,6 +1134,22 @@ def sys_button(draw, box, text, default=False):
     pixel_text(draw, ((x0 + x1) // 2, (y0 + y1) // 2 - 3), text, color=SYS_BLACK, align='center')
 
 
+def sys_icon(draw, x, y, rows):
+    """An icon on the desk: its ink in black over its mask in white (everything the outline closes in), so the desk's
+    grey never shows through it, as the classic desktop draws them."""
+    h, w = len(rows), len(rows[0])
+    outside, stack = set(), [(c, r) for c in range(w) for r in (0, h - 1)] + [(c, r) for r in range(h) for c in (0, w - 1)]
+    while stack:  # what the outside reaches without crossing ink
+        c, r = stack.pop()
+        if (c, r) in outside or not (0 <= c < w and 0 <= r < h) or rows[r][c] == '#':
+            continue
+        outside.add((c, r))
+        stack += [(c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1)]
+    draw.point([(x + c, y + r) for r in range(h) for c in range(w) if rows[r][c] != '#' and (c, r) not in outside],
+               fill=SYS_WHITE)
+    sys_bitmap(draw, x, y, rows)
+
+
 def sys_bitmap(draw, x, y, rows, scale=1):
     for yy, line in enumerate(rows):
         for xx, bit in enumerate(line):
@@ -1153,15 +1160,69 @@ def sys_bitmap(draw, x, y, rows, scale=1):
 
 SYS_CAUTION = ('.....##.....', '....#..#....', '....#..#....', '...#.##.#...', '...#.##.#...', '..#..##..#..',
                '..#..##..#..', '.#...##...#.', '.#........#.', '#....##....#', '#....##....#', '############')
-SYS_BOMB = ('........#.#.', '.......#.#..', '......###...', '.....#.#....', '...#####....', '.#########..',
-            '##########..', '###.######..', '##.#######..', '##########..', '.########...', '..######....')
-SYS_WATCH = ('..####..', '..####..', '.######.', '#......#', '#...#..#', '#...#..#', '#...##.#', '#......#',
-             '.######.', '..####..', '..####..')
-SYS_HAPPY = ('.##################.', '#..................#', '#.################.#', '#.#..............#.#',
-             '#.#..#........#..#.#', '#.#..#........#..#.#', '#.#.......#......#.#', '#.#......##......#.#',
-             '#.#..............#.#', '#.#...#......#...#.#', '#.#....######....#.#', '#.#..............#.#',
-             '#.################.#', '#..................#', '#..................#', '#...##.......####..#',
-             '#..................#', '.##################.', '.#................#.', '.##################.')
+
+
+# Classic 1-bit icons, hand-cleaned from a trace of Max's reference sheet (Susan Kare's originals for Apple): this
+# fork's own copy for its own clock, not for TokenTV's gallery.
+SYS_HAPPY = ('..####################..', '.#....................#.', '#......................#',
+             '#...################...#', '#..#................#..#', '#..#................#..#',
+             '#..#................#..#', '#..#....#...#..#....#..#', '#..#....#...#..#....#..#',
+             '#..#........#.......#..#', '#..#........#.......#..#', '#..#.......##.......#..#',
+             '#..#................#..#', '#..#................#..#', '#..#.....#.....#....#..#',
+             '#..#......#####.....#..#', '#..#................#..#', '#...################...#',
+             '#......................#', '#......................#', '#......................#',
+             '#......................#', '#..##.........######...#', '#......................#',
+             '#......................#', '#......................#', '.######################.',
+             '.#....................#.', '.#....................#.', '.#....................#.',
+             '.######################.')
+SYS_FLOPPY = ('.############################...', '#.....#..................#...#..', '#.....#............###...#....#.',
+              '#.....#...........#...#..#.....#', '#.....#...........#...#..#.....#', '#.....#...........#...#..#.....#',
+              '#.....#...........#...#..#.....#', '#.....#............###...#.....#', '#.....#..................#.....#',
+              '#......##################......#', '#..............................#', '#..............................#',
+              '#..............................#', '#..............................#', '#....######################....#',
+              ) + ('#...#......................#...#',) * 16 + ('.##############################.',)
+SYS_BOMB = ('......................#.....#..', '...........................#...', '...................#...##......',
+            '.....................#.........', '............#####...........#.#', '...........#.....##...####.....',
+            '..........#........###.........', '..........#.................#..', '..........#..................#.',
+            '.........##..................#.', '......########......#..........', '......########.................',
+            '......########.................', '....############...............', '..################.............',
+            '..################.............', '.##################............', '.##################............',
+            '####.###############...........', '####################...........', '###.################...........',
+            '###.################...........', '###.################...........', '####################...........',
+            '####################...........', '####.###############...........', '.##################............',
+            '.#####.############............', '..################.............', '..################.............',
+            '....############...............', '......########.................')
+SYS_WATCH = ('..######...', '..######...', '.#......#..', '#....#...#.', '#....#...#.', '#....#...##',
+             '#..###...##', '#........#.', '#........#.', '.#......#..', '..######...', '..######...')
+_RIBBED = '.#....#...#...#...#...#.'
+SYS_TRASH = ('..........####..........', '.........#....#.........', '########################',
+             '#......................#', '#......................#', '########################',
+             '.#....................#.', '.#....................#.') + (_RIBBED,) * 21 + (
+             '.#....................#.', '.#....................#.', '..####################..')
+
+
+def _full_trash():
+    """The trash with something in it: the lid tipped up to the right on top of a can whose sides bulge."""
+    grid = [['.'] * 24 for _ in range(11)]
+    for x in range(24):  # the lid: a 3-pixel bar tipped up to the right, its handle on top
+        top = round(7 - x * 5 / 23)
+        grid[top][x] = grid[top + 3][x] = '#'
+        if x in (0, 23):
+            for y in range(top, top + 4):
+                grid[y][x] = '#'
+    for x in range(10, 15):
+        top = round(7 - x * 5 / 23)
+        grid[top - 2][x] = '#'
+        if x in (10, 14):
+            grid[top - 1][x] = '#'
+    lid = [''.join(row) for row in grid if '#' in ''.join(row)]
+    body = ['.######################.'] + list(SYS_TRASH[7:])  # the can's rim, open to the sky now
+    for i in range(4, len(body) - 4):  # the middle of the can pushes its walls out a pixel each side
+        body[i] = '#.' + body[i][2:-2] + '.#'
+    return tuple(lid + body)
+
+
+SYS_TRASH_FULL = _full_trash()
 
 
 def sys_alert_needs(draw, level):
@@ -1181,7 +1242,7 @@ def sys_alert_bomb(draw):
     """A tool call failed: the system error alert, bomb and all."""
     from token_tv.display import pixel_text
     sys_dialog(draw, (18, 76, 221, 164))
-    sys_bitmap(draw, 30, 90, SYS_BOMB, 2)
+    sys_bitmap(draw, 27, 88, SYS_BOMB)
     pixel_text(draw, (64, 92), 'SORRY, A SYSTEM ERROR', color=SYS_BLACK)
     pixel_text(draw, (64, 104), 'OCCURRED.', color=SYS_BLACK)
     pixel_text(draw, (64, 120), 'ID = 02', color=SYS_BLACK)
@@ -1191,11 +1252,11 @@ def sys_alert_bomb(draw):
 def sys_happy(draw):
     """A limit came back: the happy computer over the welcome box."""
     from token_tv.display import pixel_text
-    sys_dialog(draw, (40, 56, 199, 184))
-    sys_bitmap(draw, 100, 68, SYS_HAPPY, 2)
-    pixel_text(draw, (120, 122), 'WELCOME TO', scale=2, color=SYS_BLACK, align='center')
-    pixel_text(draw, (120, 140), 'MACINTOSH.', scale=2, color=SYS_BLACK, align='center')
-    pixel_text(draw, (120, 164), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
+    sys_dialog(draw, (40, 40, 199, 204))
+    sys_bitmap(draw, 96, 52, SYS_HAPPY, 2)
+    pixel_text(draw, (120, 126), 'WELCOME TO', scale=2, color=SYS_BLACK, align='center')
+    pixel_text(draw, (120, 146), 'MACINTOSH.', scale=2, color=SYS_BLACK, align='center')
+    pixel_text(draw, (120, 178), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
 
 
 def sys_menu_extras(draw, deleted, word):
@@ -1216,18 +1277,13 @@ def sys_menu_extras(draw, deleted, word):
                 left = min(left, start - 2)
         draw.rectangle((left, 0, right + 1, 13), fill=SYS_WHITE)
         pixel_text(draw, (right, 4), text, color=SYS_BLACK, align='right')
-        sys_bitmap(draw, right - len(text) * 6 - 10, 2, SYS_WATCH)
+        sys_bitmap(draw, right - len(text) * 6 - 13, 1, SYS_WATCH)
 
 
 def sys_full_trash(draw):
-    """The desk's trash after a deletion: its lid lifted and the can bulging, as a full trash looks."""
-    x, y = 204, 182
-    sys_fill(draw, (x - 2, y - 6, x + 20, y + 28), 1)  # the empty can's spot back to the desk's grey
-    draw.rectangle((x - 2, y - 6, x + 20, y + 28), fill=None)
-    draw.polygon([(x, y - 2), (x + 16, y - 6), (x + 17, y - 3), (x + 1, y + 1)], outline=SYS_BLACK, fill=SYS_WHITE)
-    draw.ellipse((x - 2, y + 2, x + 19, y + 27), outline=SYS_BLACK, fill=SYS_WHITE)
-    for rib in (x + 5, x + 8, x + 11):
-        draw.line((rib, y + 6, rib, y + 23), fill=SYS_BLACK)
+    """The desk's trash after a deletion: the can bulging, its lid tipped up on top."""
+    sys_fill(draw, (196, 160, 230, 203), 1)  # the empty can's spot back to the desk's grey
+    sys_icon(draw, 201, 170 - 3, SYS_TRASH_FULL)
 
 
 def sys_moments(image, draw, snapshot, rows):
