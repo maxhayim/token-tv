@@ -1109,6 +1109,8 @@ def main(argv=None, ready=None):
                     follows = style in MOMENT_STYLES and egg is None  # a one-off takes the whole loop: no moment in it
                     what, since, mark = agents.wanted() if follows else (None, None, None)
                     drawn = moments.overlay(snapshot, what, mark)
+                    if style == 'system2' and last_upload is None and what is None:  # this run's first picture:
+                        drawn = dict(drawn, boot=True)  # System 2 starts up on the clock, then rests on the desk
                     image, name, digest, paced = picture(drawn, style, egg)
                     readable = said(drawn, what, style)
                     if (name, digest) == last_upload:  # identical frames are not rewritten to flash

@@ -99,5 +99,22 @@ class System2MomentTests(unittest.TestCase):
         canvas = (40, 60, 232, 200)  # the paint window's canvas: hello, then who is back
         self.assertNotEqual(claude.crop(canvas).tobytes(), codex.crop(canvas).tobytes())
 
+
+class System2BootTests(unittest.TestCase):
+    def test_starting_up_plays_once_and_rests_on_the_desk(self):
+        import io
+        from PIL import Image, ImageSequence
+        snap = data(CLAUDE)
+        gif = render_page(dict(snap, boot=True), style='system2')
+        self.assertTrue(gif.startswith(b'GIF89a'))
+        self.assertNotIn(b'NETSCAPE2.0', gif)  # no loop: it plays once
+        frames = [f.convert('RGB') for f in ImageSequence.Iterator(Image.open(io.BytesIO(gif)))]
+        self.assertGreater(len(frames), 3)
+        self.assertEqual(frames[-1].tobytes(), render_system2(snap).tobytes())  # it ends on the usual desk
+        self.assertLess(len(gif), 60_000)  # small enough to send in well under a second
+
+    def test_without_the_boot_flag_it_is_the_usual_still(self):
+        self.assertTrue(render_page(data(CLAUDE), style='system2').startswith(b'\xff\xd8'))
+
 if __name__ == '__main__':
     unittest.main()
