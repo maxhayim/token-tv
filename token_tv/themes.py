@@ -1758,6 +1758,131 @@ def render_system2_boot(snapshot):
     return data.replace(b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00', b'', 1)  # once, not on a loop
 
 
+# --- System 2's moments in motion: each a short loop (about Arcade's 4 s, so the next picture is never held long) --
+
+SYS_TICK = 150  # ms: no picture shorter than the clock's ~142 ms tick
+
+
+def sys_plain(snapshot):
+    """`snapshot` with every moment and thinking word taken off its rows: the desk as it is between moments."""
+    accounts = {key: {k: v for k, v in row.items() if k not in ('moment', 'word')}
+                for key, row in snapshot.get('accounts', {}).items()}
+    return dict(snapshot, accounts=accounts)
+
+
+def sys_press(image, box, text):
+    """`image` with a push button held down: black, its letters white."""
+    from token_tv.display import pixel_text
+    image = image.copy()
+    draw = ImageDraw.Draw(image)
+    x0, y0, x1, y1 = box
+    draw.rounded_rectangle(box, radius=5, outline=SYS_BLACK, fill=SYS_BLACK)
+    pixel_text(draw, ((x0 + x1) // 2, (y0 + y1) // 2 - 3), text, color=SYS_WHITE, align='center')
+    return image
+
+
+def sys_blank(colour):
+    """A screen all one colour."""
+    return Image.new('RGB', (SIZE, SIZE), colour)
+
+
+def sys_ticking(final, word, deleted):
+    """The wristwatch's hand going round, in the menu bar beside the thinking word."""
+    import math
+    right = 236 - (16 if deleted else 0)
+    x, y = right - len(str(word).upper()[:14]) * 6 - 13, 1
+    frames = []
+    for step in range(8):
+        image = final.copy()
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((x + 2, y + 3, x + 7, y + 8), fill=SYS_WHITE)
+        angle = step * math.pi / 4
+        cx, cy = x + 5, y + 6
+        draw.line((cx, cy, cx + round(3 * math.sin(angle)), cy - round(3 * math.cos(angle))), fill=SYS_BLACK)
+        draw.line((cx, cy, cx - 2, cy), fill=SYS_BLACK)
+        frames.append(image)
+    return frames, [500] * len(frames)
+
+
+def sys_dragging(desk, final):
+    """A page's dotted outline dragged across the desk into the trash, then the trash bulging."""
+    frames, start, end = [desk], (90, 120), (204, 176)
+    for k in range(1, 7):
+        image = desk.copy()
+        draw = ImageDraw.Draw(image)
+        x = round(start[0] + (end[0] - start[0]) * k / 6)
+        y = round(start[1] + (end[1] - start[1]) * k / 6)
+        for px in range(x, x + 16, 2):
+            draw.point([(px, y), (px + 1, y + 21)], fill=SYS_BLACK)
+        for py in range(y, y + 22, 2):
+            draw.point([(x, py), (x + 15, py + 1)], fill=SYS_BLACK)
+        frames.append(image)
+    return frames + [final], [600] + [SYS_TICK] * 6 + [2400]
+
+
+def sys_writing(final):
+    """The paint program's brush writing hello across the canvas, then who is back appearing under it."""
+    blank = final.copy()
+    ImageDraw.Draw(blank).rectangle((31, 33, 235, 214), fill=SYS_WHITE)
+    frames = [blank]
+    for k in range(1, 11):
+        image = blank.copy()
+        edge = 43 + round(181 * k / 10)
+        image.paste(final.crop((31, 33, edge, 142)), (31, 33))
+        if k < 10:
+            ImageDraw.Draw(image).rectangle((edge, 96, edge + 2, 98), fill=SYS_BLACK)
+        frames.append(image)
+    return frames + [final], [500] + [SYS_TICK] * 10 + [2000]
+
+
+def render_system2_motion(snapshot):
+    """(frames, durations) for the moment the face shows now, moving; None when there is none (the still desk)."""
+    rows = overview_rows(snapshot)
+    moment, word = sys_claude_moment(rows)
+    kind = (moment or {}).get('kind')
+    final = render_system2(snapshot)
+    if kind == 'rude':
+        sad_only, codes = final.copy(), final.copy()
+        ImageDraw.Draw(sad_only).rectangle((0, 126, SIZE - 1, SIZE - 1), fill=SYS_BLACK)
+        ImageDraw.Draw(codes).rectangle((0, 170, SIZE - 1, SIZE - 1), fill=SYS_BLACK)
+        return [sys_blank(SYS_BLACK), sad_only, codes, final], [300, 700, 600, 2400]
+    if kind == 'calm':
+        plain = sys_plain(snapshot)
+        sad = render_system2(dict(plain, accounts={key: dict(row, moment={'kind': 'rude'}) if row.get('provider') == 'claude'
+                                                   else row for key, row in plain['accounts'].items()}))
+        grey = sys_blank(SYS_WHITE)
+        sys_fill(ImageDraw.Draw(grey), (0, 0, SIZE - 1, SIZE - 1), 1)
+        happy = grey.copy()
+        happy.paste(final.crop((0, 40, SIZE, 136)), (0, 40))
+        return [sad, grey, happy, final], [800, 300, 700, 2400]
+    desk = render_system2(sys_plain(snapshot))
+    if kind == 'failed':
+        return [desk, final, sys_press(final, (140, 138, 204, 154), 'RESTART'), sys_blank(SYS_BLACK)], [600, 2200, 300, 600]
+    if kind == 'needs':  # the alert stays up while Claude waits: its OK blinks
+        ok = sys_press(final, (144, 138, 204, 156), 'OK')
+        return [final, ok, final, ok], [2400, 300, 300, 300]
+    if any((row.get('moment') or {}).get('kind') == 'done' for row in rows):  # the alert, OK pressed, the desk
+        return [desk, final, sys_press(final, (140, 140, 200, 156), 'OK'), desk], [600, 2400, 300, 600]
+    if sys_fresh_window(snapshot, rows):
+        return sys_writing(final)
+    deleted = kind == 'deleted' or bool((moment or {}).get('ghost'))
+    if deleted and len(rows) == 1:
+        return sys_dragging(desk, final)
+    if word:
+        return sys_ticking(final, word, deleted)
+    return None
+
+
+def render_system2_moving(snapshot):
+    """System 2 for the clock: a short looping GIF while a moment plays (bytes), else None for the still desk."""
+    motion = render_system2_motion(snapshot)
+    if motion is None:
+        return None
+    from token_tv.gif import encode, indexed
+    frames, durations = motion
+    return encode(indexed(frames, 'system2'), durations)
+
+
 def render_survival(snapshot):
     """The Survival face (token_tv/survival.py: hearts, hunger and today's use, a row per account), imported as it is
     first drawn, since it draws Arcade's pets."""

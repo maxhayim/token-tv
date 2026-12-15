@@ -116,5 +116,47 @@ class System2BootTests(unittest.TestCase):
     def test_without_the_boot_flag_it_is_the_usual_still(self):
         self.assertTrue(render_page(data(CLAUDE), style='system2').startswith(b'\xff\xd8'))
 
+
+class System2MotionTests(unittest.TestCase):
+    """Each moment goes to the clock as a short 1-bit loop; between moments, the still desk."""
+
+    def frames(self, gif):
+        import io
+        from PIL import Image, ImageSequence
+        image = Image.open(io.BytesIO(gif))
+        return [(f.convert('RGB'), f.info.get('duration', 0)) for f in ImageSequence.Iterator(image)]
+
+    def test_moments_move_in_short_one_bit_loops(self):
+        from token_tv import moments
+        one, two = [CLAUDE], [CLAUDE, ('codex_a', 'CODEX A', 'codex', [('5H', 84, 50 * 60), ('WEEK', 21, 5 * D)])]
+        cases = {
+            'needs': (one, ('needs', 2), {'kind': 'needs', 'since': 0, 'level': 2}),
+            'failed': (one, ('face', 'failed'), {'kind': 'failed'}),
+            'word': (two, ('state', None, False, 'NOODLING'), {'moment': None, 'word': 'NOODLING'}),
+            'deleted': (one, ('state', 'drift', False, None), {'moment': {'kind': 'deleted', 'style': 'drift'}, 'word': None}),
+            'done': (two, ('done', 'codex'), {'kind': 'done', 'at': 0}),
+            'rude': (one, ('state', None, True, None), {'moment': {'kind': 'rude'}, 'word': None}),
+            'calm': (one, ('calm',), {'kind': 'calm'}),
+        }
+        for name, (accounts, what, mark) in cases.items():
+            with self.subTest(name):
+                gif = render_page(moments.overlay(data(*accounts), what, mark), style='system2')
+                self.assertTrue(gif.startswith(b'GIF89a'))
+                shown = self.frames(gif)
+                self.assertGreater(len(shown), 1)
+                self.assertLessEqual(sum(ms for _, ms in shown), 5000)  # about Arcade's loop: the next picture waits on it
+                self.assertTrue(all(ms >= 150 for _, ms in shown))  # never under the clock's tick
+                for frame, _ in shown:
+                    self.assertLessEqual({c for _, c in frame.getcolors()}, {(0, 0, 0), (255, 255, 255)})
+
+    def test_a_limit_back_writes_hello(self):
+        gif = render_page(data(('claude_a', 'CLAUDE A', 'claude', [('5H', 0, 5 * H - 30)])), style='system2')
+        shown = self.frames(gif)
+        self.assertGreater(len(shown), 5)
+        self.assertNotEqual(shown[0][0].tobytes(), shown[-1][0].tobytes())  # an empty canvas first, hello last
+
+    def test_the_quiet_desk_stays_a_still(self):
+        self.assertTrue(render_page(data(CLAUDE), style='system2').startswith(b'\xff\xd8'))
+
 if __name__ == '__main__':
     unittest.main()

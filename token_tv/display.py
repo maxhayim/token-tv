@@ -436,6 +436,11 @@ def render_page(snapshot, page=0, style='pixel', egg=None):
     if style == 'system2' and snapshot.get('boot'):  # TokenTV starting on System 2: its start-up, once (GIF bytes)
         from token_tv.themes import render_system2_boot
         return render_system2_boot(snapshot)
+    if style == 'system2':  # a moment plays as a short loop (GIF bytes); between moments, the still desk below
+        from token_tv.themes import render_system2_moving
+        moving = render_system2_moving(snapshot)
+        if moving is not None:
+            return moving
     if style == 'arcade':  # animated: the mascots act while their account is in use
         from token_tv.arcade import render_arcade
         return render_arcade(snapshot, egg=egg)
