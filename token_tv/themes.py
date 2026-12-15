@@ -1249,14 +1249,39 @@ def sys_alert_bomb(draw):
     sys_button(draw, (140, 138, 204, 154), 'RESTART', default=True)
 
 
+# 'hello' in a cursive hand: one continuous pen stroke through these points (80x36 grid, baseline 34).
+SYS_HELLO = [(0, 31), (5, 27), (10, 18), (14, 8), (16, 3), (14, 2), (11, 8), (9, 18), (7, 27), (6, 34),
+         (8, 28), (12, 22), (16, 20), (19, 23), (18, 29), (18, 33), (21, 34), (25, 31),
+         (30, 27), (33, 23), (32, 20), (28, 20), (25, 24), (25, 30), (28, 34), (33, 33), (37, 29),
+         (42, 21), (45, 11), (46, 4), (44, 2), (41, 6), (39, 16), (38, 26), (40, 33), (44, 34), (48, 29),
+         (53, 21), (56, 11), (57, 4), (55, 2), (52, 6), (50, 16), (49, 26), (51, 33), (55, 34), (59, 30),
+         (62, 24), (66, 20), (71, 21), (72, 27), (69, 33), (64, 34), (62, 29), (65, 22), (70, 20), (76, 21), (80, 19)]
+
+
+def sys_spline(points, steps=8):
+    """Catmull-Rom through every point: a pen's smooth path."""
+    out = []
+    pts = [points[0]] + points + [points[-1]]
+    for i in range(1, len(pts) - 2):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
+        for k in range(steps):
+            t = k / steps
+            out.append(tuple(.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
+                                   + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
+    out.append(points[-1])
+    return out
+
+
 def sys_happy(draw):
-    """A limit came back: the happy computer over the welcome box."""
+    """A limit came back: the happy computer saying hello."""
     from token_tv.display import pixel_text
     sys_dialog(draw, (40, 40, 199, 204))
     sys_bitmap(draw, 96, 52, SYS_HAPPY, 2)
-    pixel_text(draw, (120, 126), 'WELCOME TO', scale=2, color=SYS_BLACK, align='center')
-    pixel_text(draw, (120, 146), 'MACINTOSH.', scale=2, color=SYS_BLACK, align='center')
-    pixel_text(draw, (120, 178), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
+    scale = 1.7  # the hand-written hello under it, then why
+    left = 120 - 80 * scale / 2
+    draw.line([(left + x * scale, 120 + y * scale) for x, y in sys_spline(SYS_HELLO)], fill=SYS_BLACK, width=3,
+              joint='curve')
+    pixel_text(draw, (120, 188), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
 
 
 def sys_menu_extras(draw, deleted, word):
