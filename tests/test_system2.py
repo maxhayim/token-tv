@@ -90,5 +90,11 @@ class System2MomentTests(unittest.TestCase):
         self.assertEqual(later.tobytes(), settled.tobytes())  # past the first minutes it is the plain desk
 
 
+    def test_the_hello_screen_names_the_service_that_came_back(self):
+        claude = render_system2(data(('claude_a', 'CLAUDE A', 'claude', [('5H', 0, 5 * H - 30)])))
+        codex = render_system2(data(('codex_a', 'CODEX A', 'codex', [('5H', 0, 5 * H - 30)])))
+        canvas = (40, 60, 232, 200)  # the paint window's canvas: hello, then who is back
+        self.assertNotEqual(claude.crop(canvas).tobytes(), codex.crop(canvas).tobytes())
+
 if __name__ == '__main__':
     unittest.main()

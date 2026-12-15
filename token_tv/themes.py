@@ -1103,7 +1103,8 @@ def sys_claude_moment(rows):
 
 
 def sys_fresh_window(snapshot, rows):
-    """Whether a limit has just come back: a 5-hour or weekly window whose reset is nearly its whole length away."""
+    """The row whose limit has just come back (a 5-hour or weekly window whose reset is nearly its whole length
+    away), or None."""
     import time
     now = snapshot.get('pace_at') or time.time()
     for row in rows:
@@ -1112,8 +1113,8 @@ def sys_fresh_window(snapshot, rows):
         for value in row.get('windows', []):
             length, at = SYS_WINDOW_LENGTH.get(value.get('label')), value.get('resets_at')
             if length and at and at - now >= length - SYS_FRESH:
-                return True
-    return False
+                return row
+    return None
 
 
 def sys_dialog(draw, box):
@@ -1373,9 +1374,9 @@ SYS_TOOLS = ('marquee', 'lasso', 'hand', 'text', 'bucket', 'spray', 'brush', 'pe
              'rect', 'rect-fill', 'round', 'round-fill', 'oval', 'oval-fill', 'curve', 'polygon')
 
 
-def sys_paint_hello(image, draw):
-    """The paint program's screen: its menus, an untitled window with the tools, line widths and patterns round a
-    canvas, and hello on the canvas."""
+def sys_paint_hello(image, draw, back=None):
+    """The paint program's screen: its menus, a window named for TokenTV with the tools, line widths and patterns
+    round a canvas, and on the canvas hello, then which service can be used again."""
     from token_tv.display import pixel_text
     draw.rectangle((0, 0, SIZE - 1, SIZE - 1), fill=SYS_WHITE)
     draw.line((0, 14, SIZE, 14), fill=SYS_BLACK)
@@ -1392,8 +1393,8 @@ def sys_paint_hello(image, draw):
     draw.line((x0, bar, x1, bar), fill=SYS_BLACK)
     draw.rectangle((x0 + 6, y0 + 2, x0 + 16, y0 + 10), fill=SYS_WHITE)
     draw.rectangle((x0 + 7, y0 + 2, x0 + 15, y0 + 10), outline=SYS_BLACK)
-    draw.rectangle((92, y0 + 1, 147, bar - 1), fill=SYS_WHITE)
-    pixel_text(draw, (120, y0 + 3), 'UNTITLED', color=SYS_BLACK, align='center')
+    draw.rectangle((95, y0 + 1, 144, bar - 1), fill=SYS_WHITE)
+    pixel_text(draw, (120, y0 + 3), 'TOKENTV', color=SYS_BLACK, align='center')
     # The tool palette, two columns down the left; the brush is in hand.
     for i, tool in enumerate(SYS_TOOLS):
         col, row = i % 2, i // 2
@@ -1408,7 +1409,13 @@ def sys_paint_hello(image, draw):
     # The canvas, framed, with hello in the middle of it.
     cx0, cy0, cx1, cy1 = 38, bar + 4, 234, 202
     draw.rectangle((cx0, cy0, cx1, cy1), outline=SYS_BLACK, fill=SYS_WHITE)
-    sys_hello(draw, (cx0 + cx1) // 2 - SYS_HELLO_W // 2, (cy0 + cy1) // 2 - len(SYS_HELLO) // 2)
+    mid = (cx0 + cx1) // 2
+    sys_hello(draw, mid - SYS_HELLO_W // 2, cy0 + 22)
+    if back is not None:  # and under it, in the paint program's own hand, who is back
+        from token_tv.display import SHORT_NAME
+        name = SHORT_NAME.get(back['provider'], back['provider'].upper())
+        pixel_text(draw, (mid, cy0 + 22 + len(SYS_HELLO) + 22), 'YOU CAN USE', scale=2, color=SYS_BLACK, align='center')
+        pixel_text(draw, (mid, cy0 + 22 + len(SYS_HELLO) + 42), name + ' AGAIN', scale=2, color=SYS_BLACK, align='center')
     # The pattern palette along the bottom: the pattern in use, then two rows of the rest.
     py = 207
     draw.rectangle((4, py, 32, 236), outline=SYS_BLACK, fill=SYS_WHITE)
@@ -1462,7 +1469,7 @@ def sys_moments(image, draw, snapshot, rows):
     elif kind == 'needs':
         sys_alert_needs(draw, moment.get('level'))
     elif sys_fresh_window(snapshot, rows):
-        sys_paint_hello(image, draw)
+        sys_paint_hello(image, draw, sys_fresh_window(snapshot, rows))
 
 
 def render_survival(snapshot):
