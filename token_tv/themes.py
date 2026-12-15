@@ -1249,27 +1249,74 @@ def sys_alert_bomb(draw):
     sys_button(draw, (140, 138, 204, 154), 'RESTART', default=True)
 
 
-# 'hello' in a cursive hand: one continuous pen stroke through these points (80x36 grid, baseline 34).
-SYS_HELLO = [(0, 31), (5, 27), (10, 18), (14, 8), (16, 3), (14, 2), (11, 8), (9, 18), (7, 27), (6, 34),
-         (8, 28), (12, 22), (16, 20), (19, 23), (18, 29), (18, 33), (21, 34), (25, 31),
-         (30, 27), (33, 23), (32, 20), (28, 20), (25, 24), (25, 30), (28, 34), (33, 33), (37, 29),
-         (42, 21), (45, 11), (46, 4), (44, 2), (41, 6), (39, 16), (38, 26), (40, 33), (44, 34), (48, 29),
-         (53, 21), (56, 11), (57, 4), (55, 2), (52, 6), (50, 16), (49, 26), (51, 33), (55, 34), (59, 30),
-         (62, 24), (66, 20), (71, 21), (72, 27), (69, 33), (64, 34), (62, 29), (65, 22), (70, 20), (76, 21), (80, 19)]
+# 'hello', traced from Max's reference of the classic lettering (fork-only, like the icons): 136x57, each row
+# as hex, its first SYS_HELLO_W bits the pixels left to right.
+SYS_HELLO_W = 136
+SYS_HELLO = (
+    '0300000000000003f00000000000000000',
+    '0780000000000007f80000000000000000',
+    '0f8000000000000ffc000f000000000000',
+    '0fc000000000001ffe003fc00000000000',
+    '0fc000000000001fff007fe00000000000',
+    '0f8000000000003fff007ff00000000000',
+    '0f8000000000003f1f00fff80000000000',
+    '0f8000000000007e1f81fdf80000000000',
+    '0f8000000000007e0f81f8fc0000000000',
+    '0f8000000000007c0f81f07c0000000000',
+    '0f8000000000007c0f83f07c0000000000',
+    '1f800000000000fc0f83e07c0000000000',
+    '1f800000000000fc0f83e07c0000000000',
+    '1f800000000000fc0f87c07c0000000000',
+    '1f800000000000f80f87c07c0000000000',
+    '1f000000000000f80f87c07c0000000000',
+    '1f000000000001f81f87c07c0000000004',
+    '1f000000000001f81f87c07c000000001f',
+    '1f000000000001f81f0f807c000000003f',
+    '1f000000000001f81f0f807c000000007f',
+    '1f000000000001f81f0f807c00000000ff',
+    '1f000000000001f81f0f80fc00000003fe',
+    '1f000000000001f81f0f80fc0000000ffc',
+    '1f00000000f801f83f0f80fc0000003ff8',
+    '1f00000003fe01f83f0f80f8000000ffe0',
+    '1e00000007ff01f83f1f80f80000ffffc0',
+    '1e00fc000fff81f87e1f81f80007ffff00',
+    '3e03ff000fff81f87e1f81f8001ffffc00',
+    '3e07ff801fff81f87c1f81f0003ffff000',
+    '3e0fff803f0f81f8fc1f81f0007fff8000',
+    '3e1fffc03f0781f8fc1f83f000ffffc000',
+    '3e3fffc03e0780f8f81f83e000fe1fe000',
+    '3e7f0fc07e0780f9f81f83e001fc07e000',
+    '3efe07c07e0f80fff81f87e001f803f000',
+    '3efc07e07e0f80fff01f87c003f803f000',
+    '3ffc07e07e0f80fff00f8fc007f003f000',
+    '3ff807e07c0f80ffe00f8f8007f001f000',
+    '7ff007e07c1f807fc00fcf800fe001f800',
+    '7fe007e07c1f007fc00fdf000fe001f800',
+    '7fe007e07e3f007f8007ff001fe001f800',
+    '7fc007e07e3e007f0007fe001fe001f800',
+    '7f8007c07e7e007f0007fe003fe001f800',
+    '7f8007c03efc00fe0003fc007fe001f800',
+    '7f8007c03ffc01ff0003f8007fe001f800',
+    '7f0007c03ff801ff0003f800ffe001f000',
+    '7f0007c01ff003ff8003f801ffe003f000',
+    'ff0007e01fe007ff8003f803fbf003f000',
+    'fe0007e01fe01fefc007fc07f3f007e000',
+    'fe0007e03ff83fcfe00ffe0fe1f80fe000',
+    'fe0003f1ffffff87f83fffffe1fe7fc038',
+    'fc0003ffffffff03ffffffffc0ffff807c',
+    'fc0003fffcfffe01ffff3fff807fff80fc',
+    'fc0001fff87ffc00fffe0fff003ffe00fc',
+    'fc0000ffe01ff0007ff807fc001ffc0078',
+    'fc00003f800000001fe000f00001e00030',
+    'f800000000000000000000000000000000',
+    '7000000000000000000000000000000000',
+)
 
 
-def sys_spline(points, steps=8):
-    """Catmull-Rom through every point: a pen's smooth path."""
-    out = []
-    pts = [points[0]] + points + [points[-1]]
-    for i in range(1, len(pts) - 2):
-        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
-        for k in range(steps):
-            t = k / steps
-            out.append(tuple(.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t
-                                   + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t ** 3) for j in (0, 1)))
-    out.append(points[-1])
-    return out
+def sys_hello(draw, x, y):
+    for r, row in enumerate(SYS_HELLO):
+        bits = bin(int(row, 16))[2:].zfill(len(row) * 4)[:SYS_HELLO_W]
+        draw.point([(x + c, y + r) for c, bit in enumerate(bits) if bit == '1'], fill=SYS_BLACK)
 
 
 def sys_happy(draw):
@@ -1277,10 +1324,7 @@ def sys_happy(draw):
     from token_tv.display import pixel_text
     sys_dialog(draw, (40, 40, 199, 204))
     sys_bitmap(draw, 96, 52, SYS_HAPPY, 2)
-    scale = 1.7  # the hand-written hello under it, then why
-    left = 120 - 80 * scale / 2
-    draw.line([(left + x * scale, 120 + y * scale) for x, y in sys_spline(SYS_HELLO)], fill=SYS_BLACK, width=3,
-              joint='curve')
+    sys_hello(draw, 120 - SYS_HELLO_W // 2, 120)  # and under it, hello
     pixel_text(draw, (120, 188), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
 
 
