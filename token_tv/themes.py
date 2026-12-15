@@ -1393,6 +1393,27 @@ SYS_TOOLS = ('marquee', 'lasso', 'hand', 'text', 'bucket', 'spray', 'brush', 'pe
              'rect', 'rect-fill', 'round', 'round-fill', 'oval', 'oval-fill', 'curve', 'polygon')
 
 
+# A tiny 3x5 alphabet for the paint window's note under hello (each letter five rows of three pixels).
+SYS_TINY = {
+    'A': '010101111101101', 'B': '110101110101110', 'C': '011100100100011', 'D': '110101101101110',
+    'E': '111100110100111', 'F': '111100110100100', 'G': '011100101101011', 'H': '101101111101101',
+    'I': '111010010010111', 'J': '001001001101010', 'K': '101101110101101', 'L': '100100100100111',
+    'M': '101111111101101', 'N': '110101101101101', 'O': '010101101101010', 'P': '110101110100100',
+    'Q': '010101101110011', 'R': '110101110101101', 'S': '011100010001110', 'T': '111010010010010',
+    'U': '101101101101111', 'V': '101101101101010', 'W': '101101111111101', 'X': '101101010101101',
+    'Y': '101101010010010', 'Z': '111001010100111', ' ': '000000000000000',
+}
+
+
+def sys_tiny(draw, centre, y, text):
+    """`text` in the 3x5 letters, centred on `centre`."""
+    text = text.upper()
+    x = centre - (len(text) * 4 - 1) // 2
+    for i, letter in enumerate(text):
+        bits = SYS_TINY.get(letter, SYS_TINY[' '])
+        draw.point([(x + i * 4 + k % 3, y + k // 3) for k, bit in enumerate(bits) if bit == '1'], fill=SYS_BLACK)
+
+
 def sys_paint_hello(image, draw, back=None):
     """The paint program's screen: its menus, a window named for TokenTV with the tools, line widths and patterns
     round a canvas, and on the canvas hello, then which service can be used again."""
@@ -1433,8 +1454,7 @@ def sys_paint_hello(image, draw, back=None):
     if back is not None:  # and under it, small, who is back
         from token_tv.display import SHORT_NAME
         name = SHORT_NAME.get(back['provider'], back['provider'].upper())
-        pixel_text(draw, (mid, cy0 + 26 + len(SYS_HELLO) + 24), 'YOU CAN USE ' + name + ' AGAIN', color=SYS_BLACK,
-                   align='center')
+        sys_tiny(draw, mid, cy0 + 26 + len(SYS_HELLO) + 22, 'YOU CAN USE ' + name + ' AGAIN')
     # The pattern palette along the bottom: the pattern in use, then two rows of the rest.
     py = 207
     draw.rectangle((4, py, 32, 236), outline=SYS_BLACK, fill=SYS_WHITE)
