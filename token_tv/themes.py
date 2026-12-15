@@ -1474,19 +1474,95 @@ def sys_full_trash(draw):
     sys_icon(draw, 201, 170 - 3, SYS_TRASH_FULL)
 
 
+# The happy computer and the sad one, each traced from Max's references (fork-only like the other classic icons).
+SYS_HAPPY = ('..####################..', '.#....................#.', '#......................#',
+             '#...################...#', '#..#................#..#', '#..#................#..#',
+             '#..#................#..#', '#..#....#...#..#....#..#', '#..#....#...#..#....#..#',
+             '#..#........#.......#..#', '#..#........#.......#..#', '#..#.......##.......#..#',
+             '#..#................#..#', '#..#................#..#', '#..#.....#.....#....#..#',
+             '#..#......#####.....#..#', '#..#................#..#', '#...################...#',
+             '#......................#', '#......................#', '#......................#',
+             '#......................#', '#..##.........######...#', '#......................#',
+             '#......................#', '#......................#', '.######################.',
+             '.#....................#.', '.#....................#.', '.#....................#.',
+             '.######################.')
+SYS_SAD = ('..####################..', '.#....................#.', '#......................#',
+           '#...################...#', '#..#................#..#', '#..#................#..#',
+           '#..#................#..#', '#..#..#.#.....#.#...#..#', '#..#...#.......#....#..#',
+           '#..#..#.#.....#.#...#..#', '#..#................#..#', '#..#.....#..#.......#..#',
+           '#..#......##........#..#', '#..#................#..#', '#..#.....#####......#..#',
+           '#..#....#.....##....#..#', '#..#............#...#..#', '#..#................#..#',
+           '#...################...#', '#......................#', '#......................#',
+           '#......................#', '#......................#', '#.............######...#',
+           '#..##..................#', '#......................#', '#......................#',
+           '#......................#', '.######################.', '.#....................#.',
+           '.#....................#.', '.######################.')
+
+
+def sys_big(rows, scale):
+    """An icon `scale` times its size, pixel for pixel."""
+    return tuple(''.join(c * scale for c in line) for line in rows for _ in range(scale))
+
+
+def sys_done_alert(draw, back):
+    """A turn is done: a small alert with the happy computer, 'DONE.' and an OK."""
+    from token_tv.display import SHORT_NAME, pixel_text
+    name = SHORT_NAME.get(back['provider'], back['provider'].upper())
+    sys_dialog(draw, (26, 72, 213, 168))
+    sys_icon(draw, 38, 86, SYS_HAPPY)
+    pixel_text(draw, (76, 88), 'DONE.', scale=2, color=SYS_BLACK)
+    pixel_text(draw, (76, 108), name + ' FINISHED', color=SYS_BLACK)
+    pixel_text(draw, (76, 118), 'ITS TURN.', color=SYS_BLACK)
+    sys_button(draw, (140, 140, 200, 156), 'OK', default=True)
+
+
+def sys_sad_screen(draw):
+    """A rude prompt: the screen goes black and the sad computer comes up with its codes, as long as Claude sulks."""
+    from token_tv.display import pixel_text
+    draw.rectangle((0, 0, SIZE - 1, SIZE - 1), fill=SYS_BLACK)
+    big = sys_big(SYS_SAD, 2)
+    sys_icon(draw, 120 - len(big[0]) // 2, 52, big)
+    pixel_text(draw, (120, 132), '0000000F', scale=2, color=SYS_WHITE, align='center')
+    pixel_text(draw, (120, 150), '0000000D', scale=2, color=SYS_WHITE, align='center')
+    pixel_text(draw, (120, 178), 'CLAUDE IS SULKING', color=SYS_WHITE, align='center')
+
+
+def sys_forgiven_screen(draw):
+    """A calm prompt after a rude one: the grey start-up screen with the happy computer, all forgiven."""
+    from token_tv.display import pixel_text
+    draw.rectangle((0, 0, SIZE - 1, SIZE - 1), fill=SYS_WHITE)
+    sys_fill(draw, (0, 0, SIZE - 1, SIZE - 1), 1)
+    big = sys_big(SYS_HAPPY, 2)
+    sys_icon(draw, 120 - len(big[0]) // 2, 52, big)
+    text = 'ALL IS FORGIVEN.'
+    width = len(text) * 6 - 1
+    draw.rectangle((120 - width // 2 - 6, 140, 120 + width // 2 + 6, 156), fill=SYS_WHITE, outline=SYS_BLACK)
+    pixel_text(draw, (120, 145), text, color=SYS_BLACK, align='center')
+
+
 def sys_moments(image, draw, snapshot, rows):
-    """Claude Code's moments on top of the desk: a failed tool's bomb, a wait's caution alert, the happy computer for
-    a limit just back, and in the menu bar the wristwatch with the thinking word and a full trash."""
+    """The agents' moments on top of the desk: a failed tool's bomb, a wait's caution alert, the sad computer while
+    Claude sulks and the happy one when it is forgiven, a done turn's alert, the paint program's hello for a limit
+    just back, and in the menu bar the wristwatch with the thinking word and a full trash."""
     moment, word = sys_claude_moment(rows)
     kind = (moment or {}).get('kind')
+    if kind == 'rude':  # the whole screen, as long as the sulk lasts
+        sys_sad_screen(draw)
+        return
+    if kind == 'calm':
+        sys_forgiven_screen(draw)
+        return
     deleted = kind == 'deleted' or bool((moment or {}).get('ghost'))
     if deleted and len(rows) == 1:
         sys_full_trash(draw)
     sys_menu_extras(draw, deleted, word)
+    done = next((row for row in rows if (row.get('moment') or {}).get('kind') == 'done'), None)
     if kind == 'failed':
         sys_alert_bomb(draw)
     elif kind == 'needs':
         sys_alert_needs(draw, moment.get('level'))
+    elif done is not None:
+        sys_done_alert(draw, done)
     elif sys_fresh_window(snapshot, rows):
         sys_paint_hello(image, draw, sys_fresh_window(snapshot, rows))
 

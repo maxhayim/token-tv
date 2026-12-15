@@ -72,6 +72,9 @@ class System2MomentTests(unittest.TestCase):
             'failed': (('face', 'failed'), {'kind': 'failed'}),
             'deleted': (('state', 'drift', False, None), {'moment': {'kind': 'deleted', 'style': 'drift'}, 'word': None}),
             'word': (('state', None, False, 'PONDERING'), {'moment': None, 'word': 'PONDERING'}),
+            'rude': (('state', None, True, None), {'moment': {'kind': 'rude'}, 'word': None}),
+            'calm': (('calm',), {'kind': 'calm'}),
+            'done': (('done', 'claude'), {'kind': 'done', 'at': 0}),
         }
         pictures = {}
         for name, (what, mark) in cases.items():
@@ -80,7 +83,7 @@ class System2MomentTests(unittest.TestCase):
                 self.assertNotEqual(image.tobytes(), plain.tobytes())
                 self.assertLessEqual(set(image.getdata()), {SYS_BLACK, SYS_WHITE})
                 pictures[name] = image.tobytes()
-        self.assertEqual(len(set(pictures.values())), len(pictures))  # five different scenes
+        self.assertEqual(len(set(pictures.values())), len(pictures))  # every scene its own
 
     def test_a_window_just_begun_shows_the_happy_computer_once(self):
         fresh = render_system2(data(('claude_a', 'CLAUDE A', 'claude', [('5H', 0, 5 * H - 30)])))
