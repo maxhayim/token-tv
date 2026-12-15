@@ -1308,12 +1308,117 @@ def sys_hello(draw, x, y):
         draw.point([(x + c, y + r) for c, bit in enumerate(bits) if bit == '1'], fill=SYS_BLACK)
 
 
-def sys_happy(draw):
-    """A limit came back: hello."""
+# A limit came back: the whole screen becomes a paint program's window with hello written on its canvas, as on
+# the 1984 desk (fork-only, like the hello it shows).
+SYS_PAINT_MENUS = ((26, 'FILE'), (62, 'EDIT'), (98, 'GOODIES'), (152, 'FONT'), (188, 'STYLE'))
+SYS_PATTERNS = (  # the pattern palette: each a test on (x, y) over an 8x8 tile
+    lambda x, y: True, lambda x, y: (x + y) % 2 == 0, lambda x, y: x % 2 == 0 and y % 2 == 0,
+    lambda x, y: not (x % 2 == 0 and y % 2 == 1), lambda x, y: y % 2 == 0, lambda x, y: x % 2 == 0,
+    lambda x, y: (x + y) % 4 == 0, lambda x, y: (x - y) % 4 == 0, lambda x, y: y % 4 == 0 or (x + (y // 4) * 4) % 8 == 0,
+    lambda x, y: x % 4 == 0 and y % 4 == 0, lambda x, y: (x % 4 == 0) != (y % 4 == 0), lambda x, y: (x * y) % 5 == 1,
+    lambda x, y: (x + y) % 3 == 0, lambda x, y: x % 3 == 0 or y % 3 == 0, lambda x, y: (x // 2 + y // 2) % 2 == 0,
+    lambda x, y: y % 3 == 0, lambda x, y: (x % 8 < 4) == (y % 8 < 4), lambda x, y: False,
+)
+
+
+def sys_tool(draw, box, tool, selected=False):
+    """One tool of the palette, drawn small: its cell, and the cell inverted when it is the one in hand."""
+    x0, y0, x1, y1 = box
+    ink, paper = (SYS_WHITE, SYS_BLACK) if selected else (SYS_BLACK, SYS_WHITE)
+    draw.rectangle(box, fill=paper, outline=SYS_BLACK)
+    a, b, c, d = x0 + 3, y0 + 3, x1 - 3, y1 - 3
+    if tool == 'marquee':
+        draw.point([(x, y) for x in range(a, c + 1) for y in (b, d) if x % 2 == 0] +
+                   [(x, y) for x in (a, c) for y in range(b, d + 1) if y % 2 == 0], fill=ink)
+    elif tool == 'lasso':
+        draw.ellipse((a, b, c, d - 3), outline=ink)
+        draw.line((a + 2, d - 3, a + 1, d), fill=ink)
+    elif tool == 'hand':
+        draw.rectangle((a + 1, b + 3, c - 1, d), outline=ink)
+        for x in range(a + 1, c, 2):
+            draw.line((x, b, x, b + 3), fill=ink)
+    elif tool == 'text':
+        from token_tv.display import pixel_text
+        pixel_text(draw, ((a + c) // 2, b), 'A', color=ink, align='center')
+    elif tool == 'bucket':
+        draw.polygon([(a + 3, b), (c, b + 3), (a + 3, d), (a, b + 3)], outline=ink)
+        draw.line((c, b + 4, c, d), fill=ink)
+    elif tool == 'spray':
+        draw.rectangle((a + 3, b + 3, c, d), outline=ink)
+        draw.point([(a, b), (a + 2, b + 1), (a, b + 2), (a + 1, b + 4)], fill=ink)
+    elif tool == 'brush':
+        draw.line((a, d, c, b), fill=ink, width=2)
+    elif tool == 'pencil':
+        draw.line((a, d, c - 1, b + 1), fill=ink)
+        draw.line((a + 2, d, c, b + 2), fill=ink)
+    elif tool == 'line':
+        draw.line((a, d, c, b), fill=ink)
+    elif tool == 'eraser':
+        draw.polygon([(a, b + 3), (a + 3, b), (c, b), (c - 3, b + 3)], outline=ink)
+        draw.rectangle((a, b + 3, c - 3, d), outline=ink)
+    elif tool in ('rect', 'rect-fill'):
+        draw.rectangle((a, b + 1, c, d - 1), outline=ink, fill=ink if tool == 'rect-fill' else None)
+    elif tool in ('round', 'round-fill'):
+        draw.rounded_rectangle((a, b + 1, c, d - 1), radius=2, outline=ink, fill=ink if tool == 'round-fill' else None)
+    elif tool in ('oval', 'oval-fill'):
+        draw.ellipse((a, b + 1, c, d - 1), outline=ink, fill=ink if tool == 'oval-fill' else None)
+    elif tool == 'curve':
+        draw.arc((a, b, c + 4, d + 4), 180, 270, fill=ink)
+        draw.arc((a - 4, b, c, d), 0, 90, fill=ink)
+    elif tool == 'polygon':
+        draw.polygon([(a, d), (a + 2, b), (c, b + 3), (c - 2, d)], outline=ink)
+
+
+SYS_TOOLS = ('marquee', 'lasso', 'hand', 'text', 'bucket', 'spray', 'brush', 'pencil', 'line', 'eraser',
+             'rect', 'rect-fill', 'round', 'round-fill', 'oval', 'oval-fill', 'curve', 'polygon')
+
+
+def sys_paint_hello(image, draw):
+    """The paint program's screen: its menus, an untitled window with the tools, line widths and patterns round a
+    canvas, and hello on the canvas."""
     from token_tv.display import pixel_text
-    sys_dialog(draw, (40, 68, 199, 172))
-    sys_hello(draw, 120 - SYS_HELLO_W // 2, 82)
-    pixel_text(draw, (120, 152), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
+    draw.rectangle((0, 0, SIZE - 1, SIZE - 1), fill=SYS_WHITE)
+    draw.line((0, 14, SIZE, 14), fill=SYS_BLACK)
+    for yy, line in enumerate(SYS_APPLE):
+        draw.point([(10 + xx, 1 + yy) for xx, bit in enumerate(line) if bit == '#'], fill=SYS_BLACK)
+    for start, name in SYS_PAINT_MENUS:
+        pixel_text(draw, (start, 4), name, color=SYS_BLACK)
+    # The window: striped title bar, close box, 'UNTITLED' on its plate.
+    x0, y0, x1, y1 = 1, 17, 238, 238
+    draw.rectangle((x0, y0, x1, y1), outline=SYS_BLACK, fill=SYS_WHITE)
+    bar = y0 + 12
+    for y in range(y0 + 3, bar - 1, 2):
+        draw.line((x0 + 2, y, x1 - 2, y), fill=SYS_BLACK)
+    draw.line((x0, bar, x1, bar), fill=SYS_BLACK)
+    draw.rectangle((x0 + 6, y0 + 2, x0 + 16, y0 + 10), fill=SYS_WHITE)
+    draw.rectangle((x0 + 7, y0 + 2, x0 + 15, y0 + 10), outline=SYS_BLACK)
+    draw.rectangle((92, y0 + 1, 147, bar - 1), fill=SYS_WHITE)
+    pixel_text(draw, (120, y0 + 3), 'UNTITLED', color=SYS_BLACK, align='center')
+    # The tool palette, two columns down the left; the brush is in hand.
+    for i, tool in enumerate(SYS_TOOLS):
+        col, row = i % 2, i // 2
+        sys_tool(draw, (4 + col * 15, bar + 4 + row * 15, 18 + col * 15, bar + 18 + row * 15), tool, tool == 'brush')
+    # The line widths under it, the second one ticked.
+    ly = bar + 4 + 9 * 15 + 6
+    for i, width in enumerate((1, 2, 3, 4, 5)):
+        y = ly + i * 8
+        if i == 1:
+            draw.line((5, y, 7, y + 2, 11, y - 2), fill=SYS_BLACK)
+        draw.rectangle((14, y - width // 2, 32, y - width // 2 + width - 1), fill=SYS_BLACK)
+    # The canvas, framed, with hello in the middle of it.
+    cx0, cy0, cx1, cy1 = 38, bar + 4, 234, 202
+    draw.rectangle((cx0, cy0, cx1, cy1), outline=SYS_BLACK, fill=SYS_WHITE)
+    sys_hello(draw, (cx0 + cx1) // 2 - SYS_HELLO_W // 2, (cy0 + cy1) // 2 - len(SYS_HELLO) // 2)
+    # The pattern palette along the bottom: the pattern in use, then two rows of the rest.
+    py = 207
+    draw.rectangle((4, py, 32, 236), outline=SYS_BLACK, fill=SYS_WHITE)
+    draw.rectangle((8, py + 4, 28, 232), outline=SYS_BLACK, fill=SYS_WHITE)
+    for k, pattern in enumerate(SYS_PATTERNS):
+        col, row = k % 9, k // 9
+        box = (38 + col * 22, py + row * 15, 57 + col * 22, py + 13 + row * 15)
+        draw.rectangle(box, outline=SYS_BLACK, fill=SYS_WHITE)
+        draw.point([(x, y) for x in range(box[0] + 1, box[2]) for y in range(box[1] + 1, box[3]) if pattern(x % 8, y % 8)],
+                   fill=SYS_BLACK)
 
 
 def sys_menu_extras(draw, deleted, word):
@@ -1357,7 +1462,7 @@ def sys_moments(image, draw, snapshot, rows):
     elif kind == 'needs':
         sys_alert_needs(draw, moment.get('level'))
     elif sys_fresh_window(snapshot, rows):
-        sys_happy(draw)
+        sys_paint_hello(image, draw)
 
 
 def render_survival(snapshot):
