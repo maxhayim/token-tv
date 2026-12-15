@@ -53,5 +53,42 @@ class System2Tests(unittest.TestCase):
         self.assertLess(ink(65), ink(95))
 
 
+class System2MomentTests(unittest.TestCase):
+    ONE = [('claude_a', 'CLAUDE A', 'claude', [('5H', 41, 2 * H), ('WEEK', 67, 3 * D)])]
+
+    def drawn(self, what, mark, accounts=None):
+        from token_tv import moments
+        return render_system2(moments.overlay(data(*(accounts or self.ONE)), what, mark))
+
+    def test_takes_the_agents_moments(self):
+        from token_tv.display import MOMENT_STYLES
+        self.assertIn('system2', MOMENT_STYLES)
+
+    def test_each_moment_changes_the_picture_and_stays_one_bit(self):
+        plain = self.drawn(None, None)
+        cases = {
+            'needs': (('needs', 1), {'kind': 'needs', 'since': 0, 'level': 1}),
+            'hey': (('needs', 3), {'kind': 'needs', 'since': 0, 'level': 3}),
+            'failed': (('face', 'failed'), {'kind': 'failed'}),
+            'deleted': (('state', 'drift', False, None), {'moment': {'kind': 'deleted', 'style': 'drift'}, 'word': None}),
+            'word': (('state', None, False, 'PONDERING'), {'moment': None, 'word': 'PONDERING'}),
+        }
+        pictures = {}
+        for name, (what, mark) in cases.items():
+            with self.subTest(name):
+                image = self.drawn(what, mark)
+                self.assertNotEqual(image.tobytes(), plain.tobytes())
+                self.assertLessEqual(set(image.getdata()), {SYS_BLACK, SYS_WHITE})
+                pictures[name] = image.tobytes()
+        self.assertEqual(len(set(pictures.values())), len(pictures))  # five different scenes
+
+    def test_a_window_just_begun_shows_the_happy_computer_once(self):
+        fresh = render_system2(data(('claude_a', 'CLAUDE A', 'claude', [('5H', 0, 5 * H - 30)])))
+        later = render_system2(data(('claude_a', 'CLAUDE A', 'claude', [('5H', 0, 5 * H - 600)])))
+        self.assertNotEqual(fresh.tobytes(), later.tobytes())
+        settled = render_system2(data(('claude_a', 'CLAUDE A', 'claude', [('5H', 0, 5 * H - 601)])))
+        self.assertEqual(later.tobytes(), settled.tobytes())  # past the first minutes it is the plain desk
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -880,6 +880,7 @@ def render_meter(snapshot):
 
 
 SYS_BLACK, SYS_WHITE = (0, 0, 0), (255, 255, 255)
+SYS_MENUS = ((30, 'FILE'), (72, 'EDIT'), (114, 'VIEW'), (156, 'SPECIAL'))  # where each menu's title starts
 SYS_APPLE = ('......##...', '.....##....', '.....#.....', '.###.#.###.', '##########.', '#########..',
              '########...', '########...', '#########..', '##########.', '.#########.', '..###.###..')
 
@@ -1038,7 +1039,8 @@ def render_system2(snapshot):
     draw.line((0, 14, SIZE, 14), fill=SYS_BLACK)
     for yy, line in enumerate(SYS_APPLE):  # the classic bitten apple, in pixels, where a menu bar's first menu sits
         draw.point([(10 + xx, 1 + yy) for xx, bit in enumerate(line) if bit == '#'], fill=SYS_BLACK)
-    pixel_text(draw, (30, 4), 'FILE   EDIT   VIEW   SPECIAL', color=SYS_BLACK)
+    for start, name in SYS_MENUS:
+        pixel_text(draw, (start, 4), name, color=SYS_BLACK)
     rows = overview_rows(snapshot)
     for sl, row in zip(slots(len(rows), top=20, pitch=74, height=70), rows):
         y, h, count = sl.y, sl.h, sl.count
@@ -1091,7 +1093,158 @@ def render_system2(snapshot):
         pixel_text(draw, (cx1, cy0 + 2 + 7 * (scale - small)), side, scale=small, color=SYS_BLACK, align='right')
         gh = 7 if count < 4 else 5
         sys_gauge(draw, (cx0, cy1 - gh, cx1, cy1), used, old)
+    sys_moments(image, draw, snapshot, rows)
     return image
+
+
+# --- System 2's moments: Claude Code's, as classic desktop moments ------------------------------------------------
+
+SYS_WINDOW_LENGTH = {'5H': 5 * 3600, 'WEEK': 7 * 86400}
+SYS_FRESH = 3 * 60  # a window that began this recently has just come back: the happy computer
+
+
+def sys_claude_moment(rows):
+    """(the moment on Claude's rows or None, Claude Code's thinking word or None)."""
+    for row in rows:
+        if row.get('provider') == 'claude' and (row.get('moment') or row.get('word')):
+            return row.get('moment'), row.get('word')
+    return None, None
+
+
+def sys_fresh_window(snapshot, rows):
+    """Whether a limit has just come back: a 5-hour or weekly window whose reset is nearly its whole length away."""
+    import time
+    now = snapshot.get('pace_at') or time.time()
+    for row in rows:
+        if row.get('status') != 'ok':
+            continue
+        for value in row.get('windows', []):
+            length, at = SYS_WINDOW_LENGTH.get(value.get('label')), value.get('resets_at')
+            if length and at and at - now >= length - SYS_FRESH:
+                return True
+    return False
+
+
+def sys_dialog(draw, box):
+    """An alert box: white, a black frame, a drop shadow and an inner frame three pixels in."""
+    x0, y0, x1, y1 = box
+    draw.rectangle((x0 + 2, y0 + 2, x1 + 2, y1 + 2), fill=SYS_BLACK)
+    draw.rectangle(box, fill=SYS_WHITE, outline=SYS_BLACK)
+    draw.rectangle((x0 + 3, y0 + 3, x1 - 3, y1 - 3), outline=SYS_BLACK, width=2)
+
+
+def sys_button(draw, box, text, default=False):
+    """A rounded push button; the default one wears a heavy ring around it."""
+    from token_tv.display import pixel_text
+    x0, y0, x1, y1 = box
+    if default:
+        draw.rounded_rectangle((x0 - 3, y0 - 3, x1 + 3, y1 + 3), radius=7, outline=SYS_BLACK, width=2)
+    draw.rounded_rectangle(box, radius=5, outline=SYS_BLACK, fill=SYS_WHITE)
+    pixel_text(draw, ((x0 + x1) // 2, (y0 + y1) // 2 - 3), text, color=SYS_BLACK, align='center')
+
+
+def sys_bitmap(draw, x, y, rows, scale=1):
+    for yy, line in enumerate(rows):
+        for xx, bit in enumerate(line):
+            if bit == '#':
+                draw.rectangle((x + xx * scale, y + yy * scale, x + xx * scale + scale - 1, y + yy * scale + scale - 1),
+                               fill=SYS_BLACK)
+
+
+SYS_CAUTION = ('.....##.....', '....#..#....', '....#..#....', '...#.##.#...', '...#.##.#...', '..#..##..#..',
+               '..#..##..#..', '.#...##...#.', '.#........#.', '#....##....#', '#....##....#', '############')
+SYS_BOMB = ('........#.#.', '.......#.#..', '......###...', '.....#.#....', '...#####....', '.#########..',
+            '##########..', '###.######..', '##.#######..', '##########..', '.########...', '..######....')
+SYS_WATCH = ('..####..', '..####..', '.######.', '#......#', '#...#..#', '#...#..#', '#...##.#', '#......#',
+             '.######.', '..####..', '..####..')
+SYS_HAPPY = ('.##################.', '#..................#', '#.################.#', '#.#..............#.#',
+             '#.#..#........#..#.#', '#.#..#........#..#.#', '#.#.......#......#.#', '#.#......##......#.#',
+             '#.#..............#.#', '#.#...#......#...#.#', '#.#....######....#.#', '#.#..............#.#',
+             '#.################.#', '#..................#', '#..................#', '#...##.......####..#',
+             '#..................#', '.##################.', '.#................#.', '.##################.')
+
+
+def sys_alert_needs(draw, level):
+    """Claude Code is waiting on you: a caution alert with OK and Cancel; longer waits say so louder."""
+    from token_tv.display import pixel_text
+    sys_dialog(draw, (22, 70, 217, 168))
+    sys_bitmap(draw, 34, 84, SYS_CAUTION, 2)
+    lines = {2: ('STILL WAITING...', 'CLAUDE IS PAUSED.'), 3: ('HEY!', 'CLAUDE NEEDS AN ANSWER.')}.get(
+        level, ('CLAWD NEEDS YOU.', 'ALLOW THIS ACTION?'))
+    pixel_text(draw, (66, 88), lines[0], scale=1 if len(lines[0]) > 12 else 2, color=SYS_BLACK)
+    pixel_text(draw, (66, 108), lines[1], color=SYS_BLACK)
+    sys_button(draw, (66, 138, 126, 156), 'CANCEL')
+    sys_button(draw, (144, 138, 204, 156), 'OK', default=True)
+
+
+def sys_alert_bomb(draw):
+    """A tool call failed: the system error alert, bomb and all."""
+    from token_tv.display import pixel_text
+    sys_dialog(draw, (18, 76, 221, 164))
+    sys_bitmap(draw, 30, 90, SYS_BOMB, 2)
+    pixel_text(draw, (64, 92), 'SORRY, A SYSTEM ERROR', color=SYS_BLACK)
+    pixel_text(draw, (64, 104), 'OCCURRED.', color=SYS_BLACK)
+    pixel_text(draw, (64, 120), 'ID = 02', color=SYS_BLACK)
+    sys_button(draw, (140, 138, 204, 154), 'RESTART', default=True)
+
+
+def sys_happy(draw):
+    """A limit came back: the happy computer over the welcome box."""
+    from token_tv.display import pixel_text
+    sys_dialog(draw, (40, 56, 199, 184))
+    sys_bitmap(draw, 100, 68, SYS_HAPPY, 2)
+    pixel_text(draw, (120, 122), 'WELCOME TO', scale=2, color=SYS_BLACK, align='center')
+    pixel_text(draw, (120, 140), 'MACINTOSH.', scale=2, color=SYS_BLACK, align='center')
+    pixel_text(draw, (120, 164), 'YOUR LIMIT IS BACK', color=SYS_BLACK, align='center')
+
+
+def sys_menu_extras(draw, deleted, word):
+    """The menu bar's right end: the wristwatch with Claude Code's thinking word, and a full trash after a deletion."""
+    from token_tv.display import pixel_text
+    right = 236
+    if deleted:  # a small full trash: the lid lifted off a bulging can
+        draw.line((right - 11, 3, right - 2, 1), fill=SYS_BLACK, width=2)
+        draw.ellipse((right - 11, 4, right - 1, 12), outline=SYS_BLACK, fill=SYS_WHITE)
+        for rib in (right - 8, right - 6, right - 4):
+            draw.line((rib, 6, rib, 10), fill=SYS_BLACK)
+        right -= 16
+    if word:
+        text = str(word).upper()[:14]
+        left = right - len(text) * 6 - 12
+        for start, name in SYS_MENUS:  # a menu the word would cut through steps aside whole
+            if start + len(name) * 6 - 1 >= left - 6:
+                left = min(left, start - 2)
+        draw.rectangle((left, 0, right + 1, 13), fill=SYS_WHITE)
+        pixel_text(draw, (right, 4), text, color=SYS_BLACK, align='right')
+        sys_bitmap(draw, right - len(text) * 6 - 10, 2, SYS_WATCH)
+
+
+def sys_full_trash(draw):
+    """The desk's trash after a deletion: its lid lifted and the can bulging, as a full trash looks."""
+    x, y = 204, 182
+    sys_fill(draw, (x - 2, y - 6, x + 20, y + 28), 1)  # the empty can's spot back to the desk's grey
+    draw.rectangle((x - 2, y - 6, x + 20, y + 28), fill=None)
+    draw.polygon([(x, y - 2), (x + 16, y - 6), (x + 17, y - 3), (x + 1, y + 1)], outline=SYS_BLACK, fill=SYS_WHITE)
+    draw.ellipse((x - 2, y + 2, x + 19, y + 27), outline=SYS_BLACK, fill=SYS_WHITE)
+    for rib in (x + 5, x + 8, x + 11):
+        draw.line((rib, y + 6, rib, y + 23), fill=SYS_BLACK)
+
+
+def sys_moments(image, draw, snapshot, rows):
+    """Claude Code's moments on top of the desk: a failed tool's bomb, a wait's caution alert, the happy computer for
+    a limit just back, and in the menu bar the wristwatch with the thinking word and a full trash."""
+    moment, word = sys_claude_moment(rows)
+    kind = (moment or {}).get('kind')
+    deleted = kind == 'deleted' or bool((moment or {}).get('ghost'))
+    if deleted and len(rows) == 1:
+        sys_full_trash(draw)
+    sys_menu_extras(draw, deleted, word)
+    if kind == 'failed':
+        sys_alert_bomb(draw)
+    elif kind == 'needs':
+        sys_alert_needs(draw, moment.get('level'))
+    elif sys_fresh_window(snapshot, rows):
+        sys_happy(draw)
 
 
 def render_survival(snapshot):
