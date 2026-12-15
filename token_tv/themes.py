@@ -1414,35 +1414,34 @@ def sys_paint_hello(image, draw, back=None):
     draw.rectangle((x0 + 7, y0 + 2, x0 + 15, y0 + 10), outline=SYS_BLACK)
     draw.rectangle((95, y0 + 1, 144, bar - 1), fill=SYS_WHITE)
     pixel_text(draw, (120, y0 + 3), 'TOKENTV', color=SYS_BLACK, align='center')
-    # The tool palette, two columns down the left; the brush is in hand.
+    # The tool palette, two small columns down the left; the brush is in hand.
     for i, tool in enumerate(SYS_TOOLS):
         col, row = i % 2, i // 2
-        sys_tool(draw, (4 + col * 15, bar + 4 + row * 15, 18 + col * 15, bar + 18 + row * 15), tool, tool == 'brush')
+        sys_tool(draw, (3 + col * 12, bar + 3 + row * 12, 14 + col * 12, bar + 14 + row * 12), tool, tool == 'brush')
     # The line widths under it, the second one ticked.
-    ly = bar + 4 + 9 * 15 + 6
+    ly = bar + 3 + 9 * 12 + 8
     for i, width in enumerate((1, 2, 3, 4, 5)):
-        y = ly + i * 8
+        y = ly + i * 6
         if i == 1:
-            draw.line((5, y, 7, y + 2, 11, y - 2), fill=SYS_BLACK)
-        draw.rectangle((14, y - width // 2, 32, y - width // 2 + width - 1), fill=SYS_BLACK)
-    # The canvas, framed, with hello in the middle of it.
-    cx0, cy0, cx1, cy1 = 38, bar + 4, 234, 202
+            draw.line((3, y, 5, y + 2, 8, y - 1), fill=SYS_BLACK)
+        draw.rectangle((11, y - width // 2, 26, y - width // 2 + width - 1), fill=SYS_BLACK)
+    # The canvas, framed and roomy, with hello in the middle of it and who is back under it.
+    cx0, cy0, cx1, cy1 = 30, bar + 3, 236, 215
     draw.rectangle((cx0, cy0, cx1, cy1), outline=SYS_BLACK, fill=SYS_WHITE)
     mid = (cx0 + cx1) // 2
-    sys_hello(draw, mid - SYS_HELLO_W // 2, cy0 + 26)
-    if back is not None:  # and under it, small, who is back
+    sys_hello(draw, mid - SYS_HELLO_W // 2, cy0 + 30)
+    if back is not None:
         from token_tv.display import SHORT_NAME
         name = SHORT_NAME.get(back['provider'], back['provider'].upper())
-        draw.fontmode = '1'  # crisp, one bit: a bold pixel face reads best this small
-        draw.text((mid, cy0 + 26 + len(SYS_HELLO) + 12), 'YOU CAN USE ' + name + ' AGAIN', font=face('press-start-2p.ttf', 6),
-                  fill=SYS_BLACK, anchor='mt')
-    # The pattern palette along the bottom: the pattern in use, then two rows of the rest.
-    py = 207
-    draw.rectangle((4, py, 32, 236), outline=SYS_BLACK, fill=SYS_WHITE)
-    draw.rectangle((8, py + 4, 28, 232), outline=SYS_BLACK, fill=SYS_WHITE)
+        pixel_text(draw, (mid, cy0 + 30 + len(SYS_HELLO) + 14), 'YOU CAN USE ' + name + ' AGAIN', color=SYS_BLACK,
+                   align='center')
+    # The pattern palette along the bottom, small: the pattern in use, then two rows of the rest.
+    py = 219
+    draw.rectangle((3, py, 26, 237), outline=SYS_BLACK, fill=SYS_WHITE)
+    draw.rectangle((6, py + 3, 23, 234), outline=SYS_BLACK, fill=SYS_WHITE)
     for k, pattern in enumerate(SYS_PATTERNS):
         col, row = k % 9, k // 9
-        box = (38 + col * 22, py + row * 15, 57 + col * 22, py + 13 + row * 15)
+        box = (30 + col * 23, py + row * 10, 50 + col * 23, py + 8 + row * 10)
         draw.rectangle(box, outline=SYS_BLACK, fill=SYS_WHITE)
         draw.point([(x, y) for x in range(box[0] + 1, box[2]) for y in range(box[1] + 1, box[3]) if pattern(x % 8, y % 8)],
                    fill=SYS_BLACK)
